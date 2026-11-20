@@ -1,10 +1,25 @@
 import { MemoryData } from "../types/memory";
+import { AffectionData } from "../types/affection";
 
 /**
- * Assembles the enriched system prompt containing personality + user profile + memories.
+ * Assembles the enriched system prompt containing personality + affection level + user profile + memories.
  */
-export function assembleSystemPrompt(basePersonality: string, memoryData: MemoryData): string {
+export function assembleSystemPrompt(
+  basePersonality: string,
+  memoryData: MemoryData,
+  affection?: AffectionData
+): string {
   const parts: string[] = [basePersonality.trim()];
+
+  // Affection & Intimacy Level
+  if (affection) {
+    parts.push(
+      `[MỨC ĐỘ THÂN MẬT VỚI BẠN: CẤP ${affection.level}/5 - Danh hiệu: "${affection.title}"]\n` +
+      `- Số lần bạn đã nựng Nyaa: ${affection.petCount} lần.\n` +
+      `- Thời gian đồng hành cùng nhau: ${affection.minutesTogether} phút.\n` +
+      `(Quy tắc ứng xử: Cấp 1 thì hơi dè dặt kiêu kỳ nhẹ kiểu mèo con; Cấp 2-3 thì vui tươi, nhiệt tình, thích tâm sự; Cấp 4-5 thì cực kỳ quấn quýt, nũng nịu, coi người dùng là người bạn tri kỷ không thể thay thế meo~).`
+    );
+  }
 
   const { profile, memories } = memoryData;
 

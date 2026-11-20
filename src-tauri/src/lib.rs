@@ -1,6 +1,8 @@
 use base64::prelude::*;
 use image::imageops::FilterType;
 use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -138,6 +140,11 @@ fn exit_app(app_handle: tauri::AppHandle) {
     app_handle.exit(0);
 }
 
+#[tauri::command]
+fn set_click_through(window: tauri::Window, ignore: bool) -> Result<(), String> {
+    window.set_ignore_cursor_events(ignore).map_err(|e| format!("Lỗi đổi chế độ xuyên chuột: {}", e))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -149,12 +156,17 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            let clickthrough_state = Arc::new(AtomicBool::new(false));
+            let ct_for_tray = clickthrough_state.clone();
+            let ct_for_hotkey = clickthrough_state.clone();
+
             // Setup Tray Menu
-            let show_item = MenuItem::with_id(app, "toggle_pet", "🐾 Hiện / Ẩn Nyaa", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "toggle_pet", "🐾 Hiện / Ẩn Nyaa (Alt+N)", true, None::<&str>)?;
+            let clickthrough_item = MenuItem::with_id(app, "toggle_clickthrough", "👻 Bật/Tắt Xuyên chuột (Alt+X)", true, None::<&str>)?;
             let chat_item = MenuItem::with_id(app, "open_chat", "💬 Mở Trò chuyện", true, None::<&str>)?;
             let settings_item = MenuItem::with_id(app, "open_settings", "⚙️ Cài đặt", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "❌ Thoát Nyaa", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &chat_item, &settings_item, &quit_item])?;
+            let menu = Menu::with_items(app, &[&show_item, &clickthrough_item, &chat_item, &settings_item, &quit_item])?;
 
             let icon = app.default_window_icon().unwrap().clone();
             let _tray = TrayIconBuilder::new()
@@ -162,7 +174,7 @@ pub fn run() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .tooltip("Nyaa AI Desktop Companion")
-                .on_menu_event(|app, event| {
+                .on_menu_event(move |app, event| {
                     match event.id.as_ref() {
                         "toggle_pet" => {
                             if let Some(window) = app.get_webview_window("main") {
@@ -172,6 +184,14 @@ pub fn run() {
                                     let _ = window.show();
                                     let _ = window.set_focus();
                                 }
+                            }
+                        }
+                        "toggle_clickthrough" => {
+                            let new_val = !ct_for_tray.load(Ordering::SeqCst);
+                            ct_for_tray.store(new_val, Ordering::SeqCst);
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.set_ignore_cursor_events(new_val);
+                                let _ = window.emit("nyaa-clickthrough-changed", new_val);
                             }
                         }
                         "open_chat" => {
@@ -214,18 +234,34 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            // Register Global Shortcut Alt+N
-            if let Ok(shortcut) = "alt+n".parse::<Shortcut>() {
-                let app_handle = app.handle().clone();
-                let _ = app.global_shortcut().on_shortcut(shortcut, move |_app, _shortcut, event| {
+            // Register Global Shortcut Alt+N (Toggle Show/Hide)
+            if let Ok(shortcut_n) = "alt+n".parse::<Shortcut>() {
+                let app_handle_n = app.handle().clone();
+                let _ = app.global_shortcut().on_shortcut(shortcut_n, move |_app, _shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        if let Some(window) = app_handle.get_webview_window("main") {
+                        if let Some(window) = app_handle_n.get_webview_window("main") {
                             if window.is_visible().unwrap_or(false) {
                                 let _ = window.hide();
                             } else {
                                 let _ = window.show();
                                 let _ = window.set_focus();
                             }
+                        }
+                    }
+                });
+            }
+
+            // Register Global Shortcut Alt+X (Toggle Click-Through)
+            if let Ok(shortcut_x) = "alt+x".parse::<Shortcut>() {
+                let app_handle_x = app.handle().clone();
+                let ct_x = ct_for_hotkey.clone();
+                let _ = app.global_shortcut().on_shortcut(shortcut_x, move |_app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        let new_val = !ct_x.load(Ordering::SeqCst);
+                        ct_x.store(new_val, Ordering::SeqCst);
+                        if let Some(window) = app_handle_x.get_webview_window("main") {
+                            let _ = window.set_ignore_cursor_events(new_val);
+                            let _ = window.emit("nyaa-clickthrough-changed", new_val);
                         }
                     }
                 });
@@ -242,7 +278,8 @@ pub fn run() {
             read_from_clipboard,
             hide_window,
             show_window,
-            exit_app
+            exit_app,
+            set_click_through
         ])
         .run(tauri::generate_context!())
         .expect("error while running Nyaa desktop companion");

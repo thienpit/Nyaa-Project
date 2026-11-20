@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ChatMessage, ChatSettings } from "../types/chat";
 import { MemoryData } from "../types/memory";
+import { AffectionData } from "../types/affection";
 import { PendingToolAction } from "../types/agent";
 import { assembleSystemPrompt, detectPotentialFact } from "../utils/memoryContext";
 import {
@@ -15,6 +16,7 @@ import { VisionPreviewModal } from "./VisionPreviewModal";
 interface ChatViewProps {
   settings: ChatSettings;
   memoryData: MemoryData;
+  affection?: AffectionData;
   autoCapture?: boolean;
   onResetAutoCapture?: () => void;
   onBack: () => void;
@@ -23,11 +25,13 @@ interface ChatViewProps {
   onDragStart: () => void;
   onAddMemory: (fact: string) => void;
   onNyaaSpeak?: (text: string) => void;
+  onUserMessage?: () => void;
 }
 
 export function ChatView({
   settings,
   memoryData,
+  affection,
   autoCapture,
   onResetAutoCapture,
   onBack,
@@ -36,6 +40,7 @@ export function ChatView({
   onDragStart,
   onAddMemory,
   onNyaaSpeak,
+  onUserMessage,
 }: ChatViewProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const saved = localStorage.getItem("nyaa_chat_history");
@@ -310,12 +315,13 @@ export function ChatView({
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setIsStreaming(true);
+    if (onUserMessage) onUserMessage();
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    // Build enriched prompt with personality + user profile + memories
-    const enrichedSystemPrompt = assembleSystemPrompt(settings.systemPrompt, memoryData);
+    // Build enriched prompt with personality + user profile + memories + affection level
+    const enrichedSystemPrompt = assembleSystemPrompt(settings.systemPrompt, memoryData, affection);
 
     if (settings.apiKey.trim()) {
       try {

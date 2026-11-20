@@ -1,11 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ChatSettings } from "../types/chat";
 import { MemoryData } from "../types/memory";
+import { AffectionData } from "../types/affection";
 import { assembleSystemPrompt } from "./memoryContext";
 
 export async function performProactiveObservation(
   settings: ChatSettings,
-  memoryData: MemoryData
+  memoryData: MemoryData,
+  affection?: AffectionData
 ): Promise<string | null> {
   if (!settings.proactiveEnabled || !settings.apiKey.trim()) {
     return null;
@@ -18,7 +20,7 @@ export async function performProactiveObservation(
 
     // 2. Chuẩn bị prompt chủ động
     const callSign = memoryData.profile.callSign || "bạn";
-    const systemPersonality = assembleSystemPrompt(settings.systemPrompt, memoryData);
+    const systemPersonality = assembleSystemPrompt(settings.systemPrompt, memoryData, affection);
 
     const proactiveSystemInstruction = `${systemPersonality}
 
