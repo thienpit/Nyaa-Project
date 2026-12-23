@@ -1,6 +1,6 @@
 # Nyaa
 
-Nyaa is a Windows-first AI desktop companion built with Tauri 2, Rust, React, TypeScript and Vite.
+Nyaa is a Windows AI desktop companion built with Tauri 2, Rust, React, TypeScript and Vite.
 
 ## Current milestone
 
